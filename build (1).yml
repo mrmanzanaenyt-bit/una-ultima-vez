@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar el proyecto
+        run: |
+          echo "=== Contenido del repositorio ==="
+          find . -path ./.git -prune -o -type f -print | sort | head -80
+          echo "================================="
+          if [ -f build.gradle ]; then
+            echo "Proyecto encontrado directamente en la raiz"
+            DIR=.
+          else
+            ZIP=$(find . -path ./.git -prune -o -name '*.zip' -print | head -1)
+            if [ -z "$ZIP" ]; then
+              echo "ERROR: no hay build.gradle ni ningun .zip en el repositorio"
+              exit 1
+            fi
+            echo "Descomprimiendo $ZIP"
+            mkdir project
+            unzip -q "$ZIP" -d project
+            DIR=project
+          fi
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Archivos .java encontrados:"
+          find "$DIR/src" -name '*.java' | sort
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: enhanced-backpack
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
